@@ -203,6 +203,24 @@ export function initFind({ settings, save, sfx, storage }) {
     el.scale.innerHTML = `<svg width="${W}" height="80" viewBox="0 0 ${W} 80" aria-hidden="true"><path d="${ticks}" class="g-ticks"/><path d="${dots}" class="g-dots"/>${labels}</svg>`;
   }
 
+  // The ruler and the +/- buttons give whole numbers: the value is shown in the
+  // largest unit where it is still 100 or more (so 4739 Ω, 47391 Ω, 474 kΩ),
+  // and rounded to a whole number of that unit. Typing keeps any decimal value.
+  function sliderUnit(v) {
+    const units = K().inputUnits;
+    let u = units[0];
+    for (const x of units) if (v >= 100 * 10 ** x[1] * 0.9999) u = x;
+    return u;
+  }
+  function snap(v) {
+    const step = 10 ** sliderUnit(v)[1];
+    return Math.min(maxV(), Math.max(minV(), Math.round(v / step) * step));
+  }
+  function display(v) {
+    const u = sliderUnit(v);
+    return { n: Number((v / 10 ** u[1]).toPrecision(6)), u };
+  }
+
   const valueToScroll = (v) => Math.log10(v / minV()) * PX;
   const scrollToValue = (s) => Math.min(maxV(), Math.max(minV(), minV() * 10 ** (s / PX)));
 
@@ -212,16 +230,15 @@ export function initFind({ settings, save, sfx, storage }) {
     updateReadout();
   }
   function updateReadout() {
-    const t = formatAmount(cur().value, f.kind);
+    const { n, u } = display(cur().value);
+    const t = `${n} ${u[0]}`;
     el.readout.textContent = t;
     el.track.setAttribute('aria-valuenow', String(cur().value));
     el.track.setAttribute('aria-valuetext', t);
   }
   function showInInput(v) {
-    const units = K().inputUnits;
-    let u = units[0];
-    for (const x of units) if (v >= 10 ** x[1] * 0.9999) u = x;
-    el.input.value = String(Number((v / 10 ** u[1]).toPrecision(4)));
+    const { n, u } = display(v);
+    el.input.value = String(n);
     setUnit(u[0]);
   }
   function setUnit(label) {
@@ -234,8 +251,10 @@ export function initFind({ settings, save, sfx, storage }) {
     if (st.raf) return;
     st.raf = requestAnimationFrame(() => {
       st.raf = 0;
-      const v = scrollToValue(el.track.scrollLeft);
-      if (Math.abs(Math.log10(v) - Math.log10(cur().value)) < 0.6 / PX) return;   // our own programmatic scroll
+      const raw = scrollToValue(el.track.scrollLeft);
+      if (Math.abs(Math.log10(raw) - Math.log10(cur().value)) < 0.6 / PX) return;   // our own programmatic scroll
+      const v = snap(raw);
+      if (v === cur().value) return;
       cur().value = v;
       updateReadout();
       showInInput(v);
@@ -346,7 +365,13 @@ export function initFind({ settings, save, sfx, storage }) {
   el.track.addEventListener('pointercancel', endDrag);
 
   const nudge = (factor) => {
-    const v = Math.min(maxV(), Math.max(minV(), cur().value * factor));
+    const now = cur().value;
+    let v = snap(now * factor);
+    // Small values: 1% rounds back to the same whole number, so step by one.
+    if (v === now && factor !== 1) {
+      const step = 10 ** sliderUnit(now)[1];
+      v = Math.min(maxV(), Math.max(minV(), (factor > 1 ? Math.floor(now / step) + 1 : Math.ceil(now / step) - 1) * step));
+    }
     setGauge(v); showInInput(v); detent(v); schedule();
   };
   el.track.addEventListener('keydown', (e) => {

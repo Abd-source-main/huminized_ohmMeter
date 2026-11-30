@@ -90,9 +90,19 @@ function loadPhotos() {
   return photos.loading;
 }
 
+/** Photos that match the 4 / 5 / mixed band choice (all of them if none match). */
+function photoPool() {
+  if (settings.bands === 'mixed') return photos.list;
+  const n = Number(settings.bands);
+  const pool = photos.list.filter((p) => p.bands.length === n);
+  return pool.length ? pool : photos.list;
+}
+
 function nextPhoto() {
+  const pool = photoPool();
+  photos.bag = photos.bag.filter((p) => pool.includes(p));
   if (!photos.bag.length) {
-    photos.bag = photos.list.slice().sort(() => Math.random() - 0.5);
+    photos.bag = pool.slice().sort(() => Math.random() - 0.5);
     if (photos.bag.length > 1 && photos.bag.at(-1) === photos.last) photos.bag.unshift(photos.bag.pop());
   }
   photos.last = photos.bag.pop();
@@ -120,7 +130,7 @@ function showPhoto(p) {
 function setPlayMode(mode) {
   settings.play = mode;
   store.set(K.settings, settings);
-  $$('.modebar button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.play === mode)));
+  $$('.modebar [data-play]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.play === mode)));
 }
 
 async function switchPlay(mode) {
@@ -353,7 +363,7 @@ $$('#ask .seg button').forEach((b) => b.addEventListener('click', () => {
 }));
 
 el.next.addEventListener('click', () => { sfx.tap(); nextRound(); });
-$$('.modebar button').forEach((b) => b.addEventListener('click', () => { sfx.tap(); switchPlay(b.dataset.play); }));
+$$('.modebar [data-play]').forEach((b) => b.addEventListener('click', () => { sfx.tap(); switchPlay(b.dataset.play); }));
 
 $('#save-photos').addEventListener('click', async () => {
   const status = $('#save-status');
@@ -463,13 +473,32 @@ form.elements.volume.addEventListener('input', (e) => { settings.volume = Number
 form.elements.volume.addEventListener('change', () => sfx.correct());
 form.addEventListener('submit', (e) => e.preventDefault());
 
-$$('[data-setting="bands"] button', form).forEach((b) => b.addEventListener('click', () => {
-  settings.bands = b.dataset.value;
-  state.dirty = true;
+function syncBandPick() {
+  $$('#band-pick button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.value === settings.bands)));
+}
+
+function setBands(value) {
+  if (value === settings.bands) return false;
+  settings.bands = value;
   store.set(K.settings, settings);
   fillForm();
+  syncBandPick();
   sfx.tap();
+  return true;
+}
+
+$$('[data-setting="bands"] button', form).forEach((b) => b.addEventListener('click', () => {
+  if (setBands(b.dataset.value)) state.dirty = true;
 }));
+
+// Quick 4 / 5 / mixed picker on the game screen: a fresh resistor right away
+// if the current one hasn't been answered yet.
+$$('#band-pick button').forEach((b) => b.addEventListener('click', () => {
+  if (!setBands(b.dataset.value)) return;
+  if (!state.answered) newRound();
+  else state.dirty = true;
+}));
+syncBandPick();
 
 function renderStats() {
   const acc = stats.played ? Math.round((stats.correct / stats.played) * 1000) / 10 : 0;

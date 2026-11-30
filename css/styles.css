@@ -155,7 +155,7 @@ html.zoom-locked .decades { touch-action: pan-x; }
 .timer-fill.low { background: var(--bad); }
 
 /* Real photos mode */
-.modebar { margin: 0 0 10px; }
+.modebar { margin: 0 0 10px; display: grid; gap: 8px; }
 .seg-wide { display: flex; }
 .seg-wide button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .beta {
